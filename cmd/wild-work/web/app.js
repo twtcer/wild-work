@@ -638,7 +638,7 @@ function renderCreditDetail() {
   // 关闭按钮：桌面与触屏共用同一入口（触屏没有 hover，只能靠显式按钮）
   html += `<button type="button" class="detail-close" data-close-credit-tip="1" title="关闭" aria-label="关闭积分明细">✕</button>`;
   html += `</div>`;
-  html += `<table class="detail-table"><thead><tr><th>套餐</th><th>总额</th><th>已用</th><th>剩余</th>`;
+  html += `<div class="detail-table-wrap"><table class="detail-table"><thead><tr><th>套餐</th><th>总额</th><th>已用</th><th>剩余</th>`;
   if (hasExpiry) html += `<th>有效期</th>`;
   html += `</tr></thead><tbody>`;
   for (const it of slice) {
@@ -677,7 +677,7 @@ function renderCreditDetail() {
     if (hasExpiry) html += `<td${expCellCls}>${expCell}</td>`;
     html += `</tr>`;
   }
-  html += `</tbody></table>`;
+  html += `</tbody></table></div>`;
 
   // 小计行：只在确实存在不可用额度时才拆开展示，否则保持单数字（不制造无意义的 0）。
   const usable = d.usable_remain || 0;
@@ -747,8 +747,8 @@ function renderTopbar() {
 }
 
 // 渠道显示名与 CSS 短类名（后端 group / 费率 channel 均为 provider.Kind）。
-const CH_LABEL = { workbuddy: "WorkBuddyCN", workbuddyai: "WorkBuddyAI", traework: "TraeWork", traecode: "TraeCode", qoder: "Qoder", qodercn: "QoderCN", qodercom: "QoderCOM", qwenwork: "千问办公", glm: "智谱清言", monkeycode: "MonkeyCode", raccoon: "小浣熊", loomy: "Loomy", oczen: "OpenCodeZen", kilo: "Kilo", minimax: "MiniMax", lobsterai: "LobsterAI", zcode: "ZCode", gemini: "Gemini", codearts: "CodeArts", cline: "Cline", officeace: "OfficeAce", comate: "WPS Comate", lingxi: "WPS 灵犀" };
-const CH_CLASS = { workbuddy: "wb", workbuddyai: "wbai", traework: "trae", traecode: "traecode", qoder: "qoder", qodercn: "qodercn", qodercom: "qodercom", qwenwork: "qwenwork", glm: "glm", monkeycode: "monkeycode", raccoon: "raccoon", loomy: "loomy", oczen: "oczen", kilo: "kilo", minimax: "minimax", lobsterai: "lobsterai", zcode: "zcode", gemini: "gemini", codearts: "codearts", cline: "cline", officeace: "officeace", comate: "comate", lingxi: "lingxi" };
+const CH_LABEL = { workbuddy: "WorkBuddyCN", workbuddyai: "WorkBuddyAI", traework: "TraeWork", traecode: "TraeCode", qoder: "Qoder", qodercn: "QoderCN", qodercom: "QoderCOM", qwenwork: "千问办公", glm: "智谱清言", monkeycode: "MonkeyCode", raccoon: "小浣熊", loomy: "Loomy", oczen: "OpenCodeZen", kilo: "Kilo", minimax: "MiniMax", lobsterai: "LobsterAI", zcode: "ZCode", gemini: "Gemini", codearts: "CodeArts", cline: "Cline", officeace: "OfficeAce", comate: "WPS Comate", lingxi: "WPS 灵犀", doubao: "豆包" };
+const CH_CLASS = { workbuddy: "wb", workbuddyai: "wbai", traework: "trae", traecode: "traecode", qoder: "qoder", qodercn: "qodercn", qodercom: "qodercom", qwenwork: "qwenwork", glm: "glm", monkeycode: "monkeycode", raccoon: "raccoon", loomy: "loomy", oczen: "oczen", kilo: "kilo", minimax: "minimax", lobsterai: "lobsterai", zcode: "zcode", gemini: "gemini", codearts: "codearts", cline: "cline", officeace: "officeace", comate: "comate", lingxi: "lingxi", doubao: "doubao" };
 const chLabel = (k) => CH_LABEL[k] || k;
 const chClass = (k) => CH_CLASS[k] || "custom";
 // ---------- 图表配色：与徽章同源，但保证同图任意两条线颜色可辨 ----------
@@ -907,7 +907,8 @@ const isVirtualCh = (g) => VIRTUAL_ACCOUNTS.has(String(g || "workbuddy"));
 // 这种**不能自愈**的形态（客户端导入只拿得到不过期的网关 Basic），此时同样只能重新登录
 // 才能恢复积分/签到 —— 徽标与 ⟳ 入口由同一处逻辑驱动（见 renderAccounts 的 needRelogin）。
 // Lingxi 纳入（灵犀登录态失效可 ⟳ 重登：CDP 自动登录流 login_lingxi）。
-const RELOGIN_CHANNELS = new Set(["workbuddy", "workbuddyai", "traework", "qoder", "qodercn", "qodercom", "qwenwork", "raccoon", "officeace", "lingxi"]);
+// Doubao 纳入（Cookie 失效只能重新扫码/粘贴，R160）。
+const RELOGIN_CHANNELS = new Set(["workbuddy", "workbuddyai", "traework", "qoder", "qodercn", "qodercom", "qwenwork", "raccoon", "officeace", "lingxi", "doubao"]);
 
 // creditsText 账号卡片的积分文案。
 // 拆成「可用 / 不可用 / 临期」三个数字：渠道（如 TraeWork）会下发官方客户端专用的
@@ -1613,7 +1614,7 @@ function renderFees(fees) {
       const m2 = models[i + 1];
       const id1 = modelCellHtml(m1, ch.channel);
       const id2 = modelCellHtml(m2, ch.channel);
-      html += `<tr><td>${id1}</td><td>${rateCell(m1)}</td><td>${id2}</td><td>${rateCell(m2)}</td></tr>`;
+      html += `<tr><td>${id1}</td><td>${rateCell(m1)}</td>${m2 ? `<td>${id2}</td><td>${rateCell(m2)}</td>` : ""}</tr>`;
     }
     html += `</tbody></table>`;
     // 「显示全部模型」开着就把拉取结果列在表格下面（R122）
@@ -1834,6 +1835,7 @@ const NO_CHECKIN_LOGIN_HINT = {
   glm: "（登录后请按下方指引复制 refresh_token 粘贴回来）",
   cline: "（无需登录：在 app.cline.bot 注册账号，Account / API Keys → Create API Key 后粘贴即可；Key 不过期也不轮换）",
   officeace: "（凭据来自本机已登录的 OfficeAce 客户端；每日签到的临时凭据约 2 小时有效，本工具会自动续期）",
+  doubao: "（豆包走「扫码登录」：服务端申请二维码，手机豆包 App 确认后自动收 Cookie；Cookie 失效时重新扫码即可）",
   minimax: "（设备码授权：点「浏览器登录」后在新页面确认授权，本工具会自动轮询直到完成；可重复添加多个账号）",
   lobsterai: "（本机回调授权：点「浏览器登录」后在有道页面完成登录，浏览器会跳回本机完成授权；支持多个账号）",
   zcode: "（设备授权：点「浏览器登录」后在智谱页面完成授权，本工具会轮询直到完成；⚠️ 本渠道的积分领取依赖网页验证码，本工具不自动领取）",
@@ -1841,6 +1843,9 @@ const NO_CHECKIN_LOGIN_HINT = {
   codearts: "（PKCE 授权：点「浏览器登录」后在华为云授权页完成授权，浏览器会跳回本机；支持多个账号。⚠️ 免费额度按 UTC+8 自然日重置）",
 };
 function promptLogin(channel) {
+  // 豆包走专属扫码弹层（服务端申请二维码 + 手工粘贴兜底），与 comate 同范式。
+  // 不接这里的通用登录弹层：后端没有 /api/login/start 的 doubao 分支（R160）。
+  if (channel === "doubao") { openDoubaoDialog(); return; }
   pendingChannel = channel;
   const name = chLabel(channel);
   pendingAction = isImportLocal(channel) ? "import" : "login";
@@ -2043,6 +2048,8 @@ async function startLogin(channel, accountLabel) {
   // 与「添加账号」都走同一条路，避免再出现「前端能点、后端不认」的死按钮。
   // （2026-10-18：卡片 ⟳ 曾直接 startLogin('officeace') 而只弹 unknown login provider。）
   if (channel === "officeace") return startOfficeAceWebLogin();
+  // 豆包：没有 /api/login/start 分支，登录入口就是扫码弹层（R160）。
+  if (channel === "doubao") { openDoubaoDialog(); return; }
   try {
     const r = await api("/api/login/start", { channel, account_label: accountLabel || "" });
     const url = r.auth_url;
@@ -2299,6 +2306,109 @@ function cancelGLMLogin() {
 let comatePoll = null;
 
 // 打开 Comate 添加弹层：直接申请二维码（少点一次按钮）。
+// ---------- 豆包：扫码登录 ----------
+
+function openDoubaoDialog() {
+  $("doubaoErr").textContent = "";
+  $("doubaoCookieErr").textContent = "";
+  $("doubaoCookieInput").value = "";
+  $("doubaoManual").classList.add("hidden");
+  $("btnDoubaoManualToggle").textContent = "展开手工方式";
+  $("doubaoQrImg").classList.add("hidden");
+  $("doubaoQrEmpty").classList.remove("hidden");
+  $("doubaoQrStatus").textContent = "正在申请二维码…";
+  $("doubaoOverlay").classList.remove("hidden");
+  startDoubaoQr();
+}
+
+function closeDoubaoDialog() {
+  stopDoubaoPoll();
+  $("doubaoOverlay").classList.add("hidden");
+  // 没有进行中的会话时后端会回 400，属正常情况，静默即可。
+  api("/api/login/doubao_qr_cancel", {}).catch(() => {});
+}
+
+// startDoubaoQr 申请（或重新申请）一张二维码并开始轮询扫码状态。
+function startDoubaoQr() {
+  stopDoubaoPoll();
+  $("doubaoErr").textContent = "";
+  $("doubaoQrStatus").textContent = "正在申请二维码…";
+  $("doubaoQrImg").classList.add("hidden");
+  $("doubaoQrEmpty").classList.remove("hidden");
+  api("/api/login/doubao_qr", {})
+    .then((st) => { renderDoubaoQr(st); startDoubaoPoll(); })
+    .catch((e) => {
+      $("doubaoQrStatus").textContent = "";
+      $("doubaoQrEmpty").textContent = "二维码申请失败";
+      $("doubaoErr").textContent = (e.message || "申请二维码失败") + "（可用下方手工粘贴 Cookie）";
+      $("doubaoManual").classList.remove("hidden");
+    });
+}
+
+// renderDoubaoQr 把后端状态画到弹层上（二维码图片、扫码进度）。
+function renderDoubaoQr(st) {
+  if (!st) return;
+  if (st.qr) {
+    const img = $("doubaoQrImg");
+    // 上游每次换新二维码都是一个新地址，直接按值比较判断是否要重载。
+    if (img.getAttribute("src") !== st.qr) img.setAttribute("src", st.qr);
+    img.classList.remove("hidden");
+    $("doubaoQrEmpty").classList.add("hidden");
+  }
+  if (st.state === "scanned") {
+    $("doubaoQrStatus").textContent = st.hint || "已扫码，请在手机上确认登录";
+  } else if (st.state === "pending") {
+    $("doubaoQrStatus").textContent = "用手机豆包 App「扫一扫」扫描二维码";
+  }
+}
+
+let doubaoPoll = null;
+
+function startDoubaoPoll() {
+  stopDoubaoPoll();
+  doubaoPoll = setInterval(async () => {
+    try {
+      const st = await api("/api/login/doubao_qr_status");
+      renderDoubaoQr(st);
+      if (st.state === "success") {
+        stopDoubaoPoll();
+        $("doubaoQrStatus").textContent = `✅ 已添加账号：${st.uid}`;
+        toast("豆包账号已添加");
+        await loadState();
+        refreshFees();
+        setTimeout(() => closeDoubaoDialog(), 1200);
+      } else if (st.state === "failed") {
+        stopDoubaoPoll();
+        $("doubaoQrStatus").textContent = "";
+        $("doubaoErr").textContent = (st.error || "登录失败") + "（可用下方手工粘贴 Cookie）";
+        $("doubaoManual").classList.remove("hidden");
+      } else if (st.state === "cancelled" || st.state === "idle") {
+        stopDoubaoPoll();
+      }
+    } catch (e) { /* 忽略瞬时错误 */ }
+  }, 1500);
+}
+
+function stopDoubaoPoll() {
+  if (doubaoPoll) { clearInterval(doubaoPoll); doubaoPoll = null; }
+}
+
+// submitDoubaoCookie 手工粘贴 Cookie：与扫码共用后端的同一条校验/落盘通道。
+async function submitDoubaoCookie() {
+  const raw = $("doubaoCookieInput").value || "";
+  $("doubaoCookieErr").textContent = "";
+  try {
+    const r = await api("/api/login/doubao_cookie", { cookie: raw });
+    if (r && r.warning) toast(r.warning);
+    toast("豆包账号已添加");
+    await loadState();
+    refreshFees();
+    closeDoubaoDialog();
+  } catch (e) {
+    $("doubaoCookieErr").textContent = e.message || "验证失败";
+  }
+}
+
 function openComateDialog() {
   $("comateErr").textContent = "";
   $("comateManual").classList.add("hidden");
@@ -2774,6 +2884,7 @@ const RESERVED_CHANNEL_NAMES = new Set([
   "workbuddy", "workbuddyai", "traework", "traecode", "qoder", "qodercn", "qodercom",
   "qwenwork", "monkeycode", "raccoon", "loomy", "oczen", "kilo", "minimax", "lobsterai",
   "zcode", "gemini", "codearts", "glm", "cline", "officeace", "comate", "lingxi",
+  "doubao", // 豆包（扫码/Cookie 渠道）
   "cline-free", // ModelNamespaces：上游 ID 自带命名空间，自定义渠道不得占用
 ]);
 let editCustomChannels = [];
@@ -3779,6 +3890,17 @@ function bind() {
   $("btnClineCancel").onclick = () => $("clineOverlay").classList.add("hidden");
   $("btnAddComate").onclick = () => openComateDialog();
   $("btnComateQrStart").onclick = () => startComateQr();
+  $("btnAddDoubao").onclick = () => openDoubaoDialog();
+  $("btnDoubaoQrStart").onclick = () => startDoubaoQr();
+  $("btnDoubaoCancel").onclick = () => closeDoubaoDialog();
+  $("btnDoubaoManualToggle").onclick = () => {
+    const box = $("doubaoManual");
+    const show = box.classList.contains("hidden");
+    box.classList.toggle("hidden", !show);
+    $("btnDoubaoManualToggle").textContent = show ? "收起手工方式" : "展开手工方式";
+    if (show) setTimeout(() => $("doubaoCookieInput").focus(), 30);
+  };
+  $("btnDoubaoCookie").onclick = () => submitDoubaoCookie();
   $("btnComateBrowserStart").onclick = () => startComateBrowser();
   $("btnComateSubmit").onclick = submitComateSID;
   $("btnComateCancel").onclick = cancelComateLogin;
@@ -4949,7 +5071,7 @@ function renderExpiry(ex) {
       `<span class="st-ex-name" title="${esc(r.uid)}">${esc(r.nickname || r.uid)}</span>` +
       `<span class="st-ex-date">${esc(fmtExpireAt(r.expire_at))}</span>` +
       `<span class="st-ex-days">${esc(dayTxt)}</span>` +
-      `<span class="st-ex-amt">${fmtCredits(r.amount)}分 · 花费 ${fmtCredits(spent)}${expiredTxt}${burn}</span>` +
+      `<span class="st-ex-amt" title="${esc(`${fmtCredits(r.amount)}分 · 花费 ${fmtCredits(spent)}${expiredTxt.replace(/<[^>]*>/g, "")}${burn.replace(/<[^>]*>/g, "")}`)}">${fmtCredits(r.amount)}分 · 花费 ${fmtCredits(spent)}${expiredTxt}${burn}</span>` +
       `</div>`;
   });
   html += `</div>`;

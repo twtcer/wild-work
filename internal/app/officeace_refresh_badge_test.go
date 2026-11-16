@@ -151,15 +151,18 @@ func TestReloginChannelSetMatchesBackend(t *testing.T) {
 	// `POST /api/login/officeace_auto`，压根不经过 StartLoginFor。
 	dedicatedUIEntry := map[string]bool{
 		"officeace": true, // app.js startOfficeAceWebLogin → /api/login/officeace_auto
+		// 豆包（R160）：promptLogin/startLogin 都直接分流到 openDoubaoDialog
+		// （服务端扫码弹层 → /api/login/doubao_qr），不经 StartLoginFor。
+		"doubao": true,
 	}
 	for _, ch := range channels {
 		k := provider.Kind(ch)
 		f, ok := loginFlows[k]
 		switch {
-		case !ok:
+		case !ok && !dedicatedUIEntry[ch]:
 			t.Errorf("RELOGIN_CHANNELS 含 %q，但 loginFlows 未登记 provider.%s ⇒ "+
 				"卡片上的 ⟳ 会弹 unknown login provider（死按钮）", ch, k)
-		case f.Start == nil && f.DisplayURL == "" && !dedicatedUIEntry[ch]:
+		case ok && f.Start == nil && f.DisplayURL == "" && !dedicatedUIEntry[ch]:
 			t.Errorf("RELOGIN_CHANNELS 含 %q，但它在 loginFlows 里既无 Start 也无 DisplayURL，"+
 				"且前端没有专属入口 ⇒ ⟳ 是死按钮", ch)
 		}

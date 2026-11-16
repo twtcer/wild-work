@@ -45,7 +45,7 @@
 
 ---
 
-## 1. 决议项索引（R1–R158）
+## 1. 决议项索引（R1–R160）
 
 **全文（含证据链、反例、已知限制）见 [`docs/决议项.md`](docs/决议项.md)** —— 改动相关代码前必读对应条目。
 
@@ -191,6 +191,8 @@
 | R156 | **脱敏表支持 `sanitize.toml` 追加自定义规则：TOML 单引号字面量让正则零转义；只 append、不覆盖、不隐式补预检**：JSON 承载正则有静默陷阱（`\b` 被解成退格符），故用 TOML 字面量字符串；段键=源文件路径、字段名=源变量名，解析器共享于 `internal/sanitizecfg`（两包各留约 30 行 append 接线）；段级 `enabled` 只管本段自定义规则是否加载（字段缺失或非布尔值按默认 `true`，显式 `false` 跳过本段追加、内置规则照常生效）；坏条目逐条跳过，文件缺失/语法错误保留内置规则；首次启动生成完整模板。已知限制：只增不删、无隐式预检、手改需重启。详见 [`docs/决议项.md`](docs/决议项.md) R156 |
 | R157 | **Docker 支持采用「无头 + `/data` 单挂载点 + 强制管理密码」形态**（2026-10-09，fork 独有；原本地编号 R44，合入上游时按 R123 顺延）：多阶段 `Dockerfile`（BuildKit 交叉编译、非 root uid 1000、alpine + ca-certificates + tzdata）+ `docker-compose.yml` + `.dockerignore`，镜像 tag 推 GHCR（`.github/workflows/docker.yml`）。要点：① `CMD --no-tray` 恒无头（R12），覆盖 CMD 必须自带；② `ENV WILDWORK_HOME=/data`，数据布局与便携版安装目录 1:1（config.json + auths/ + data/），可整体挂载迁移；③ `TZ=Asia/Shanghai` **必须**——签到调度用 `time.Now()` 本地时区，UTC 容器会把 09:00 签到漂到 17:00；④ 端口映射必然 `0.0.0.0` → 触发 R4 强制管理密码，compose 用 `${VAR:?}` 让未设置直接报错；⑤ **CDP 类登录容器内不可用**（GLM CDP 无浏览器）；HTTP 回调类登录已可用（见 R158），文档口径仍是「代理服务」（账号也可在桌面版添加后挂 `auths/`）；⑥ 配套 main.go 首启修复：首次生成 config.json 后经 `config.Load` 重读，否则 `WILDWORK_*` 环境变量首启不生效（只认文件不认 env 是桌面形态遗留） |
 | R158 | **本机 OAuth 回调地址可配：Listen（进程侧）与 Host（浏览器侧）分开，容器内固定端口并对宿主发布**（2026-10-10，fork 独有；原本地编号 R45，合入上游时按 R123 顺延）：**背景**：traework 登录要起本机 HTTP 回调收授权码，旧实现硬编码 `net.Listen("tcp","127.0.0.1:0")` + URL 恒写 `127.0.0.1:<随机端口>`，容器里三处同时错位（监听=容器环回、端口随机无从发布、URL 的 127.0.0.1=宿主环回但无人监听）⇒ 浏览器拿到 code 后 connection refused，用户只看到「5 分钟超时」且日志无错。**修法**：新增 `internal/logincb`（`Options{Listen,Host}` + `RedirectURL`）＋配置 `callback.listen` / `callback.host`（env `WILDWORK_CALLBACK_LISTEN` / `WILDWORK_CALLBACK_HOST`），traework 经 loginFlows 表的 `callbackOpts` 包装传入（与 `lobsterAICallbackPort` 同款模式）。容器内 `WILDWORK_CALLBACK_LISTEN=0.0.0.0:43903` + compose 发布 `127.0.0.1:43903:43903`，**URL 仍写 `127.0.0.1`**——Listen 与 Host 职责不同、**不得合并成一个值**。零值 = 旧行为（`127.0.0.1:0` + `127.0.0.1`），桌面零差异。**必须配套**：① `Start` 开头先 `Shutdown()` 且 `Shutdown` 关 **listener 本身**；② `Serve` 必须闭包捕获 server 实例。详见不变量 26；回归：`internal/logincb`、`login_trae` 的 `callback_listen_test.go`、`config/callback_test.go`、`cmd/wild-work/docker_callback_test.go` |
+| R159 | **灵犀正文帧变体 `ppt_outline_text` 必须按 content 增量承接**（2026-11-15，PR #223）：Kimi 长上下文可只用 `ppt_outline_text` 帧承载正文（R141 序列之外变体），只认 `text` 会把它全丢弃 ⇒ HTTP 200 + stop 但 `content` 空；流式与聚合双路径均补该帧类型，`ppt_outline_start/end` 仍忽略。详见 [`docs/决议项.md`](docs/决议项.md) R157 |
+| R160 | **新增内建渠道豆包（`doubao/*`，第 24 条）；流式纪律四缺口合并后补修**（2026-11-16，PR #225）：工作模式 `/chat/completion` + 9 真模型 + 扫码登录 + 签到/窗口限额额度 + 工具调用文本协议（R49：不宣告能力）+ 随聊随删会话焚化；合并后补修 4 个真机探针复现的阻塞项（tool 末条被跳过且消息重复 / gate 前缀重复下发 / 空闲看门狗缺失 / 流内错误未分类）及装配层杂项（err 覆盖、注释错位、randDigits panic、取消态、rawStr 测试掩蔽）。详见 [`docs/决议项.md`](docs/决议项.md) R158 |
 
 > ⚠️ **R71 附带的实测纪律**（也是 §0.1 的来源）：上游校验的是**头族齐全**而非单点
 > （只补 `X-Conversation-ID` 仍被拒）；且 `X-Conversation-ID` 的**取值形态不被校验**
@@ -385,7 +387,7 @@
 
 **面板区块与 API 全量清单**见 [`docs/接口参考.md`](docs/接口参考.md)。
 
-### 渠道清单（23 条内建，其中旧 Qoder 仅保留路由 + 自定义）
+### 渠道清单（24 条内建，其中旧 Qoder 仅保留路由 + 自定义）
 
 WorkBuddyCN（`workbuddy/*`）、WorkBuddyAI（`workbuddyai/*`）、TraeWork（`traework/*`）、
 TraeCode（`traecode/*`）、QoderCN（`qodercn/*`）、QoderCOM（`qodercom/*`）、
@@ -395,9 +397,10 @@ Kilo（`kilo/*`，免密免费池、无账号）、MiniMax Code（`minimax/*`，
 LobsterAI（`lobsterai/*`，本机回调授权）、ZCode（`zcode/*`，设备授权；积分领取依赖网页验证码，本工具不自动领取）、
 Gemini（`gemini/*`，本机回调授权）、CodeArts（`codearts/*`，PKCE 授权）、
 Cline（`cline-free/*`）、华为云果办 OfficeAce（`officeace/*`）、WPS Comate（`comate/*`，CDP 自动捕获 `wps_sid`、手工粘贴兜底）、
-WPS 灵犀（`lingxi/*`，扫码/`wps_sid` 粘贴 + CDP 捕获，与 comate 共用 Cookie 但 uid 前缀 `lxsid-`）；
+WPS 灵犀（`lingxi/*`，扫码/`wps_sid` 粘贴 + CDP 捕获，与 comate 共用 Cookie 但 uid 前缀 `lxsid-`）、
+豆包（`doubao/*`，扫码/粘贴 Cookie，工作模式 `/chat/completion` + 工具调用文本协议 + 会话焚化，R160）；
 另有用户自定义 OpenAI 兼容渠道（`custom_channels`，R66）。
-旧 Qoder（`qoder/*`）已从界面下线，路由保留（`provider.BuiltinKinds()` 仍计入 ⇒ 23 条内建、可添加 22 条）。
+旧 Qoder（`qoder/*`）已从界面下线，路由保留（`provider.BuiltinKinds()` 仍计入 ⇒ 24 条内建、可添加 23 条）。
 
 **新增渠道步骤**：① `internal/<channel>/` 实现 `provider.Upstream`；
 ② `internal/auth` 加 `Load<Channel>Dir()`（注意 glob 边界：`qoder*.json` 会吞 `qodercn-`/`qodercom-`）；
@@ -503,7 +506,7 @@ bash scripts/probe-dump.sh summarize                # 汇总各渠道 usage 字�
 | [README.md](README.md) | 用户文档 |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | 开发者文档（面向 AI Agent） |
 | [AGENTS.md](AGENTS.md) | **本文件**：纪律 + 决议索引 + 关键不变量 + 构建发版 |
-| [docs/决议项.md](docs/决议项.md) | **R1–R158 决议全文**（证据链、反例、已知限制） |
+| [docs/决议项.md](docs/决议项.md) | **R1–R160 决议全文**（证据链、反例、已知限制） |
 | [docs/渠道接入备忘.md](docs/渠道接入备忘.md) | 各渠道协议要点、凭据模型、已知限制与踩坑 |
 | [docs/渠道识别变更参考.md](docs/渠道识别变更参考.md) | 渠道识别/路由/装配代码大纲（合并 upstream v2.6.2→v2.9.6 后新增 9 Kind + loginFlows/降级链/备用通道骨架 + 新增渠道速查清单） |
 | [docs/接口参考.md](docs/接口参考.md) | 面板区块规划 + 管理 API 全量清单 |
