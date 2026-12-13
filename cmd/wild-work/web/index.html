@@ -48,6 +48,13 @@
     <div class="mtab-body" id="mtabAccounts">
     <div class="panel-head">
       <div class="panel-actions-wrap" id="addAccountPanel">
+        <div class="add-class-bar" id="addClassBar" title="按「模型是否含免费/付费」筛选可添加的渠道（与账号列表同一口径，取上游定价声明）">
+          <span class="add-class-label">添加渠道 · 按模型分类</span>
+          <div class="seg" id="addClassSeg">
+            <button class="seg-btn" data-class="free">含免费</button>
+            <button class="seg-btn" data-class="paid">含付费</button>
+          </div>
+        </div>
         <!-- 渠道添加六列 grid，**占满整行宽度**（六列等宽、按钮在格内拉伸）；
              行数由渠道数决定（6 列 × 3 行 + 尾部 2 格）。
              摆位由 DOM 顺序决定（行主序自然流），勿再写内联 grid-column/grid-row：

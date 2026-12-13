@@ -3011,6 +3011,16 @@ for (const [label, re] of uniq) {
   checkMC("「含免费」档命中 free|mixed", T.modelClassMatches("free", "free") && T.modelClassMatches("mixed", "free") && !T.modelClassMatches("paid", "free"));
   checkMC("「含付费」档命中 paid|mixed", T.modelClassMatches("paid", "paid") && T.modelClassMatches("mixed", "paid") && !T.modelClassMatches("free", "paid"));
   checkMC("未知档两档都不命中（不知道就不筛进来）", !T.modelClassMatches("unknown", "free") && !T.modelClassMatches("unknown", "paid"));
+  // 费率未加载时「待定」：既不显示徽标、也不能因分类被隐藏（否则一点筛选就整屏空）。
+  {
+    T.__setLastFees(null);
+    checkMC("费率未加载 → pending（区别于「数据说不知道」的 unknown）", T.channelModelClass("oczen").kind === "pending");
+    checkMC("pending 不因分类被隐藏（fail-open：数据到位前先全显示）",
+      T.modelClassMatches("pending", "free") && T.modelClassMatches("pending", "paid"));
+    checkMC("pending 不出徽标（不冒充免费/付费）", /"pending"/.test(raw) && T.channelModelClass("oczen").kind !== "free");
+    T.__setLastFees(FEES); // 恢复
+    checkMC("恢复费率后分类正常（oczen 回到 free）", T.channelModelClass("oczen").kind === "free");
+  }
 
   // ② 与渠道筛选取与：先筛选某渠道再叠加「含免费」，两者都满足才可见
   const list = () => document.getElementById("acctList").innerHTML;
@@ -3062,6 +3072,25 @@ for (const [label, re] of uniq) {
       && /!classHidden/.test(raw));
   checkMC("功能按钮条有无障碍的「含免费 / 含付费」控件（index.html）",
     /id="acctClassSeg"/.test(html) && /data-class="free"/.test(html) && /data-class="paid"/.test(html));
+  // 添加账号面板同一口径（R182 扩展）：分类也必须在添加面板生效。
+  checkMC("添加账号面板有同一分类控件（index.html #addClassSeg）",
+    /id="addClassSeg"/.test(html) && /id="addClassBar"/.test(html));
+  checkMC("applyAddAccountVisibility 消费 modelClassMatches（添加按钮随分类筛）",
+    /const classHidden = !modelClassMatches\(channelModelClass\(ch\)\.kind, modelClassFilter\);/.test(raw)
+      && /isChannelHidden\(ch\) \|\| classHidden/.test(raw));
+  checkMC("添加面板与功能按钮条共用 setModelClassFilter（单一真相，两处各写一份必漂移）",
+    (raw.match(/addClassSeg"\)\.addEventListener\("click"/) || []).length === 1
+      && /setModelClassFilter\(b\.dataset\.class\)/.test(raw)
+      && (raw.match(/setModelClassFilter\(b\.dataset\.class\)/g) || []).length === 2);
+  // 每个渠道添加按钮都得能参与分类筛（判据是 data-add-ch → channelModelClass），
+  // 断言按钮清单里的渠道都出现在 /api/fees 可覆盖的内建集里（否则恒 unknown、永远被筛掉）。
+  {
+    const addChs = [...html.matchAll(/data-add-ch="([^"]+)"/g)].map((m) => m[1]);
+    const known = new Set(["chatgpt","cline","codearts","deepai","gemini","lobsterai","loomy","minimax","modelscope","modelscopeai","monkeycode","officeace","qodercn","qodercom","teleagent","traework","comate","lingxi","workbuddyai","workbuddy","zcode","qwenwork","raccoon","glm","doubao","custom"]);
+    const unknownish = addChs.filter((c) => !known.has(c));
+    checkMC("添加面板按钮清单可被分类判据识别（无拼写漂移）", addChs.length >= 20 && unknownish.length === 0,
+      `未知 ${unknownish.join(",")}`);
+  }
   T.__setAcctFilter("qwenwork");
   T.setAcctView("list");
   T.renderAccounts();

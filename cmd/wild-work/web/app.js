@@ -134,7 +134,7 @@ async function loadFees() {
     renderFees(fees);
     // 费率到达后重算「含免费/含付费」分类：汇总条色条/计数与账号可见性都要跟着更新
     // （首次进页面时 loadFees 可能晚于 renderAccounts 完成）。
-    syncModelClassSeg();
+    syncModelClassSeg(); syncAddClassSeg();
     renderSummary();
     applyAcctFilter();
   } catch (e) { /* 费率接口失败不阻塞 */ }
@@ -148,7 +148,7 @@ async function refreshFees() {
     lastFees = fees;
     renderFees(fees);
     // 刷新后同样重算免费/付费分类（倍率可能变了，徽标与筛选可见性要同步）。
-    syncModelClassSeg();
+    syncModelClassSeg(); syncAddClassSeg();
     renderSummary();
     applyAcctFilter();
     toast("模型列表和费率已刷新");
@@ -722,7 +722,7 @@ function renderCreditDetail() {
 function render() {
   renderTopbar();
   syncAcctViewSeg();
-  syncModelClassSeg();
+  syncModelClassSeg(); syncAddClassSeg();
   renderSummary();
   renderAccounts();
   applyAcctFilter();
@@ -1074,7 +1074,12 @@ function modelHasPaid(m) {
 //   unknown= 无 any 判定（未加载费率 / 该渠道无费率数据 / 全是未定价模型）。
 function channelModelClass(key) {
   const res = { kind: "unknown", free: 0, paid: 0 };
-  const chs = (lastFees && lastFees.channels) || [];
+  // 费率尚未加载（首屏 loadFees 未完成 / 401 / 网络失败）时一律「待定」：
+  // 此时所有渠道都得 unknown，若按 unknown 处理，用户一点筛选就整屏/half 添加按钮消失、
+  // 且无从解释（现场实测：未登录瞬间点上「含免费」⇒ 25 个添加按钮全部被隐藏）。
+  // 故 null 用独立的 "pending"——它**不命中任何筛选档**，把「还没数据」与「数据说不知道」区分开。
+  if (!lastFees) { res.kind = "pending"; return res; }
+  const chs = lastFees.channels || [];
   const ch = chs.find((c) => String(c.channel) === String(key));
   if (!ch) return res;
   for (const m of ch.models || []) {
@@ -1093,7 +1098,8 @@ const MODEL_CLASS_META = {
   free: { label: "免费", cls: "class-free", tip: "该渠道模型均为免费（上游倍率 x0.00 或免费命名空间）" },
   paid: { label: "付费", cls: "class-paid", tip: "该渠道只有付费模型（上游明码标价 x>0）" },
   mixed: { label: "免费+付费", cls: "class-mixed", tip: "该渠道同时含免费与付费模型" },
-  unknown: { label: "", cls: "", tip: "费率数据未加载，或该渠道模型未标注价格，无法判定" },
+  unknown: { label: "", cls: "", tip: "该渠道模型未标注价格，无法判定免费/付费" },
+  pending: { label: "", cls: "", tip: "费率数据尚未加载，暂无法判定" },
 };
 function modelClassLabel(key) {
   const c = channelModelClass(key);
@@ -1112,6 +1118,9 @@ function modelClassBadge(key) {
 // modelClassMatches 渠道是否命中某筛选档（null=全部）。
 function modelClassMatches(kind, filter) {
   if (!filter) return true;
+  // 「待定」（费率未加载）**不因分类被隐藏**：宁可先全显示，也不要在数据到位前把按钮清空
+  // （否则点筛选像「把渠道删了」）。费率到达后 loadFees/refreshFees 会立即重算并可正常筛。
+  if (kind === "pending") return true;
   if (filter === "free") return kind === "free" || kind === "mixed";
   if (filter === "paid") return kind === "paid" || kind === "mixed";
   return true;
@@ -1268,8 +1277,10 @@ function setModelClassFilter(f) {
   modelClassFilter = (modelClassFilter === f) ? null : (f === "free" || f === "paid" ? f : null);
   persistModelClassFilter();
   syncModelClassSeg();
+  syncAddClassSeg();
   renderSummary();
   applyAcctFilter();
+  applyAddAccountVisibility(); // 添加面板的渠道按钮同一口径跟着筛
 }
 // syncModelClassSeg 同步功能按钮条上的「免费/付费」高亮（唯一真相 = modelClassFilter）。
 function syncModelClassSeg() {
@@ -1359,15 +1370,26 @@ function setHideAddAccountPanel(hidden) {
 function applyAddAccountVisibility() {
   const panel = $("addAccountPanel");
   if (panel) panel.classList.toggle("hidden", hideAddAccountPanel);
-  // 单个添加按钮：按渠道隐藏（仅在面板显示时有意义；隐藏面板时整体已隐藏）
+  // 单个添加按钮：按渠道隐藏（仅在面板显示时有意义；隐藏面板时整体已隐藏），
+  // 并再叠加「含免费/含付费」分类筛选（R182）——让添加面板与账号列表同一口径。
   document.querySelectorAll("[data-add-ch]").forEach((btn) => {
     const ch = btn.dataset.addCh || "";
-    btn.classList.toggle("hidden", isChannelHidden(ch));
+    const classHidden = !modelClassMatches(channelModelClass(ch).kind, modelClassFilter);
+    btn.classList.toggle("hidden", isChannelHidden(ch) || classHidden);
   });
+  syncAddClassSeg();
   const btn = $("btnShowHiddenChannels");
   if (btn) btn.title = hideAddAccountPanel
     ? "管理渠道显示/隐藏（添加账号面板当前已隐藏）"
     : "管理账号页面渠道显示/隐藏";
+}
+// syncAddClassSeg 同步添加面板上「含免费/含付费」分段控件的高亮（唯一真相 = modelClassFilter）。
+function syncAddClassSeg() {
+  const seg = $("addClassSeg");
+  if (!seg) return;
+  seg.querySelectorAll(".seg-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.class === modelClassFilter);
+  });
 }
 function toggleHiddenChannelPicker() {
   const panel = $("hiddenChPanel");
@@ -5857,8 +5879,13 @@ function bindMainTabs() {
     const b = e.target.closest("[data-class]");
     if (b) setModelClassFilter(b.dataset.class);
   });
+  // 添加账号面板的同一分类控件：与功能按钮条共用 setModelClassFilter（单一真相 modelClassFilter）。
+  $("addClassSeg").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-class]");
+    if (b) setModelClassFilter(b.dataset.class);
+  });
   syncAcctViewSeg();
-  syncModelClassSeg();
+  syncModelClassSeg(); syncAddClassSeg();
 }
 
 // 面板 tab / 范围切换事件（bind 末尾调用）

@@ -118,7 +118,11 @@ body {
    「刷新积分 / 全部签到 / 视图切换」后左侧留下一条死的空白（owner 报障），已删除空档元素；
    现在 wrap 只承载这一个网格，由网格自身的 flex:1 吃掉行宽，不再依赖「靠右」定位。
    窄屏见下方 @media (max-width: 779px)：空档已不存在，只需换成 auto-fit 列。 */
-.panel-actions-wrap { display: flex; align-items: center; flex: 1; min-width: 0; }
+.panel-actions-wrap { display: flex; align-items: center; flex: 1; min-width: 0; flex-wrap: wrap; gap: 6px 0; }
+/* 添加账号面板上方的「按模型分类」条（R182）：与功能按钮条同一口径，只筛渠道添加按钮的显隐；
+   放在按钮网格之上、右对齐，不挤占六列网格的宽度。 */
+.add-class-bar { display: flex; align-items: center; gap: 8px; margin-left: auto; padding: 0 0 6px 0; }
+.add-class-label { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .pa-right {
   display: grid;
   flex: 1;          /* 占满 wrap 行宽（唯一子项） */
