@@ -37,7 +37,7 @@ if [ "$SKIP_PUSH" != "1" ]; then
   if ! docker manifest inspect "$IMAGE:latest" >/dev/null 2>&1; then
     # 拉取失败也可能是私有仓库未登录；再查一次本地凭据
     if ! grep -qs "$REG_HOST" "${HOME}/.docker/config.json" 2>/dev/null; then
-      echo "❌ 未登录 $REG_HOST，先执行：docker login $REG_HOST" >&2
+      echo "❌ 未登录 ${REG_HOST}，先执行：docker login ${REG_HOST}" >&2
       exit 1
     fi
   fi
@@ -62,7 +62,7 @@ PUSH_FLAG=(--push)
 if [ "$SKIP_PUSH" = "1" ]; then
   PUSH_FLAG=(--load)   # 单架构载入本地；多架构 --load 不可用，故仅单平台时有意义
   [ "${PLATFORMS// /}" != "linux/amd64" ] && [ "${PLATFORMS// /}" != "linux/arm64" ] && {
-    echo "⚠️  SKIP_PUSH=1 只支持单平台（--load 限制），当前 PLATFORMS=$PLATFORMS；改为不加载本地" >&2
+    echo "⚠️  SKIP_PUSH=1 只支持单平台（--load 限制），当前 PLATFORMS=${PLATFORMS}；改为不加载本地" >&2
     PUSH_FLAG=()
   }
 fi
