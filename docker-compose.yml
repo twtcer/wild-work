@@ -65,6 +65,8 @@ services:
       WILDWORK_TIMEOUT_SECONDS: "${WILDWORK_TIMEOUT_SECONDS:-}"
       # 思考链死循环检测（R50）：默认开启，写 false 关闭
       WILDWORK_LOOP_GUARD: "${WILDWORK_LOOP_GUARD:-}"
+      # 悬空 tool_call 自动修补（R180）：默认开启，写 false 关闭
+      WILDWORK_REPAIR_TOOL_PAIRING: "${WILDWORK_REPAIR_TOOL_PAIRING:-}"
       # OAuth 回调写进 redirect_uri 的主机（监听固定 0.0.0.0:43903）：默认 127.0.0.1，
       # 从别的机器打开面板登录 traework 时改成面板机器 IP
       WILDWORK_CALLBACK_HOST: "${WILDWORK_CALLBACK_HOST:-}"

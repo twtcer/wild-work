@@ -54,5 +54,6 @@
   "custom_channels": [],
   "features": {
     "loop_guard": true
-  }
+  },
+  "repair_tool_pairing": true
 }
