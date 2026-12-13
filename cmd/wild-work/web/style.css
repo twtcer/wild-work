@@ -119,14 +119,25 @@ body {
    现在 wrap 只承载这一个网格，由网格自身的 flex:1 吃掉行宽，不再依赖「靠右」定位。
    窄屏见下方 @media (max-width: 779px)：空档已不存在，只需换成 auto-fit 列。 */
 .panel-actions-wrap { display: flex; align-items: center; flex: 1; min-width: 0; flex-wrap: wrap; gap: 6px 0; }
-/* 添加账号面板上方的「按模型分类」条（R182）：与功能按钮条同一口径，只筛渠道添加按钮的显隐；
-   放在按钮网格之上、右对齐，不挤占六列网格的宽度。 */
-.add-class-bar { display: flex; align-items: center; gap: 8px; margin-left: auto; padding: 0 0 6px 0; }
+/* 添加账号面板上方的「按模型分类」条（R182）：与功能按钮条同一口径，只筛渠道添加按钮的显隐。
+   **独占一行**：flex-basis:100% 让它在 wrap 里强制换行，渠道按钮网格整体落到下一行，
+   两行之间的分隔由各自的内边距提供。 */
+.add-class-bar {
+  display: flex; align-items: center; gap: 8px;
+  flex: 0 0 100%;        /* 撑满整行 ⇒ 自己占一行，按钮网格被挤到下一行 */
+  width: 100%; box-sizing: border-box;
+  padding: 0 0 8px 0;
+  border-bottom: 1px dashed var(--border); /* 与下方渠道网格的视觉分界 */
+  margin-bottom: 2px;
+}
 .add-class-label { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .pa-right {
   display: grid;
-  flex: 1;          /* 占满 wrap 行宽（唯一子项） */
+  /* 占满 wrap 整行：basis 100% 让它在分类条（同样占满一行）之后独占下一行。
+     只写 flex:1 时 basis=auto 会把宽度算成网格内容宽（按钮网格没有内在宽度）⇒ 塌成 0。 */
+  flex: 1 1 100%;
   min-width: 0;
+  width: 100%; box-sizing: border-box;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 8px 10px;
 }

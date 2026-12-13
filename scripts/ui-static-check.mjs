@@ -2061,9 +2061,14 @@ for (const [label, re] of uniq) {
     // 顶部按钮区占满行宽（票 05）：早期是「弹性空白 + 右组 grid 靠右」，把同排的
     // 「刷新积分/全部签到/视图切换」搬去 .fn-bar 后左侧留下一条死的空白（owner 报障）。
     // 现由网格自身 flex:1 吃掉行宽 —— 这两条是它的正向锁（占满 + 无空档）。
-    ["渠道网格弹性占满行宽（.pa-right 自带 flex:1 撑满 wrap，wrap 仍是 flex 容器）",
-      /\.pa-right \{[^}]*flex: 1;[^}]*min-width: 0;[^}]*grid-template-columns: repeat\(6, minmax\(0, 1fr\)\)/.test(css) &&
+    ["渠道网格弹性占满行宽（.pa-right 自带 flex-basis:100% 独占一行，wrap 仍是 flex 容器）",
+      /\.pa-right \{[^}]*flex: 1 1 100%;[^}]*width: 100%;[^}]*grid-template-columns: repeat\(6, minmax\(0, 1fr\)\)/.test(css) &&
       /\.panel-actions-wrap \{ display: flex;/.test(css)],
+    // 「添加渠道·按模型分类」条必须独占一行（R182 扩展）：与渠道网格同在 wrap 里，
+    // 靠 flex-basis:100% 强制换行；漏了它就会和按钮挤在同一行（owner 明确要求单独一行）。
+    ["「添加渠道·按模型分类」条独占一行（flex-basis 100% + 下方虚线分界）",
+      /\.add-class-bar \{[^}]*flex: 0 0 100%;/.test(css) && /\.add-class-bar \{[^}]*border-bottom: 1px dashed/.test(css)
+        && /<div class="add-class-bar" id="addClassBar"/.test(html)],
     // 反向护栏：死的弹性空档元素与它的 CSS 规则都不得回来（注释里的历史提及不算，
     // 与本文件「hover 关闭函数已删除（防回退；注释提及不算）」同款口径）。
     // 注：.fn-bar 的 .fn-spacer 是另一处弹性空档（把视图切换推向右端），职责不同，不得误伤。
