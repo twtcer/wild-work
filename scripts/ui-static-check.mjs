@@ -249,6 +249,9 @@ const patched =
   + ", __pushAccount: (a) => { state.accounts.push(a); }, __popAccount: () => { state.accounts.pop(); }"
   // 停用原因徽标（R135）：需要临时把一条 fixture 账号改成「已停用 + 指定原因」再重渲染。
   + ", __setAccount: (uid, patch) => { const a = (state.accounts || []).find((x) => x.uid === uid); if (a) Object.assign(a, patch); }"
+  // 按模型免费/付费分类（账号页筛选）：modelClassFilter/lastFees 都是 `let`，
+  // channelModelClass/modelClassMatches 是模块内函数——都要接入沙箱才能断言分类与「与」语义。
+  + ", channelModelClass, modelClassMatches, setModelClassFilter, __setModelClassFilter: (v) => { modelClassFilter = v; }, __getModelClassFilter: () => modelClassFilter, __setLastFees: (f) => { lastFees = f; }, __getAccounts: () => state.accounts"
   + " };";
 
 new Function("document", "window", "localStorage", "fetch", "location", "navigator", patched)(
@@ -780,7 +783,7 @@ check("非 officeace 账号不带「缺续期凭据」（渠道限定，避免�
       && !rowOf("oczen-anon").includes("removeAcct('oczen")
       && !rowOf("oczen-anon").includes("toggleDisable('oczen"));
   check("列表行复用账号单元（平台徽标走 chBadge、账号/状态/操作走 acctParts，不另立一套）",
-    /<td class="cell-platform">\$\{chBadge\(a\.group\)\}<\/td>/.test(raw)
+    /<td class="cell-platform">\$\{chBadge\(a\.group\)\}\$\{modelClassBadge\(a\.group\)\}<\/td>/.test(raw)
       && /<td class="cell-acct">\$\{p\.nameHtml\}/.test(raw));
   check("窄屏：列表容器横向滚动、列不裁剪、不降级回卡片",
     /\.tbl-scroll \{ overflow-x: auto; \}/.test(css) && /min-width: 607px/.test(css)
@@ -890,9 +893,11 @@ check("非 officeace 账号不带「缺续期凭据」（渠道限定，避免�
     /UID: /.test(acctCell) && !/UID/.test(platCell)
       && !/UID/.test(markup.slice(0, markup.indexOf("<tbody"))), platCell);
 
-  // ---- 断言 6：平台格只含徽标，渠道名不重复 ----
-  check("平台格只含一枚徽标，渠道名在格内只出现一次（无重复显示名节点）",
-    /^<span class="badge trae" style="background:[^"]*">TraeWork<\/span>$/.test(platCell.trim())
+  // ---- 断言 6：平台格只含渠道徽标（+ 可选「免费/付费」分类徽标），渠道名不重复 ----
+  // 渠道徽标仍走 chBadge（R99）；分类徽标（modelClassBadge，1.995）若出现必须紧跟其后，
+  // 且**不含**渠道名——渠道名在格内只出现一次。
+  check("平台格只含渠道徽标（可附分类徽标），渠道名在格内只出现一次（无重复显示名节点）",
+    /^<span class="badge trae" style="background:[^"]*">TraeWork<\/span>(<span class="mc-badge [^"]*"[^>]*>[^<]*<\/span>)?$/.test(platCell.trim())
       && (platCell.match(/TraeWork/g) || []).length === 1, platCell);
 
   // ---- 断言 7：平台徽标与卡片徽标同源 ----
@@ -903,8 +908,8 @@ check("非 officeace 账号不带「缺续期凭据」（渠道限定，避免�
     return m ? m[0] : "";
   })();
   check("平台徽标与卡片徽标逐字同一产物（同一徽章函数，不手写样式类）",
-    cardBadge !== "" && platCell.trim() === cardBadge
-      && /<td class="cell-platform">\$\{chBadge\(a\.group\)\}<\/td>/.test(raw), `${cardBadge} vs ${platCell.trim()}`);
+    cardBadge !== "" && platCell.trim().startsWith(cardBadge)
+      && /<td class="cell-platform">\$\{chBadge\(a\.group\)\}\$\{modelClassBadge\(a\.group\)\}<\/td>/.test(raw), `${cardBadge} vs ${platCell.trim()}`);
 
   // ---- 断言 8：每渠道一个分组容器、块序与汇总条同序、组内原序 ----
   const tblGroups = [...markup.matchAll(/<tbody class="acct-group" data-group="([^"]+)"/g)].map((m) => m[1]);
@@ -2955,6 +2960,119 @@ for (const [label, re] of uniq) {
     !/id="lcCallbackUrl"[^>]*style=/.test(html));
 
   for (const [label, pass, extra] of needCb) {
+    console.log(`  ${pass ? "✅" : "❌"} ${label}${!pass && extra ? `  ← ${extra}` : ""}`);
+    if (!pass) failed++;
+  }
+}
+
+// ---- 场景 1.995：账号页按「模型是否含免费/付费」分类筛选 ----
+// 判据只认上游定价声明（R49）：/api/fees 的 feesModelRow.free = 倍率 x0.00（Rate==0 && IsExplicit）
+// 或模型 id 自带 free 命名空间（cline-free/*、:free）；付费 = 有 priced && rate>0 且非 free 的模型；
+// priced=false 一律不猜。分类是**渠道级**（账号归属渠道），可与渠道筛选取与（「某渠道 ∧ 含免费」）。
+// 变异点：把 modelIsFree 退化成按名字猜、或把「与」改成「或」、或让未定价也算付费 → 本节变红。
+{
+  const needMC = [];
+  const checkMC = (name, pass, extra = "") => needMC.push([name, pass, extra]);
+  const FEES = { channels: [
+    // 纯免费：上游倍率 x0.00（含 cline-free/* 免费命名空间）
+    { channel: "oczen", models: [
+      { model: "big-pickle", priced: true, rate: 0, free: true },
+      { model: "mimo-v2.6-flash-free", priced: true, rate: 0, free: true },
+    ] },
+    { channel: "cline", models: [
+      { model: "cline-free/x", id: "cline-free/x", priced: true, rate: 0, free: false },
+    ] },
+    // 混合：有免费也有明码标价的付费（qwenwork 在 fixture 里有账号）
+    { channel: "qwenwork", models: [
+      { model: "deepseek-v4.1-flash", priced: true, rate: 0, free: true },
+      { model: "glm-5.3", priced: true, rate: 0.5, free: false },
+    ] },
+    // 纯付费：只有 x>0 的模型（workbuddyai 在 fixture 里有账号）
+    { channel: "workbuddyai", models: [
+      { model: "qwen3.8-flash", priced: true, rate: 0.3, free: false },
+    ] },
+    // 全未定价（priced=false）：既不算免费也不算付费 —— 必须 unknown，不得冒充付费
+    { channel: "traework", models: [
+      { model: "solo-x", priced: false, rate: 0, free: false },
+    ] },
+  ] };
+  T.__setLastFees(FEES);
+
+  // ① 分类判据（纯函数层）
+  checkMC("含免费倍率 → free（oczen）", T.channelModelClass("oczen").kind === "free");
+  checkMC("免费命名空间 cline-free/* → free", T.channelModelClass("cline").kind === "free");
+  checkMC("免费 + 明码标价 → mixed（qwenwork）", T.channelModelClass("qwenwork").kind === "mixed",
+    `实际 ${T.channelModelClass("qwenwork").kind}`);
+  checkMC("只有 x>0 → paid（workbuddyai）", T.channelModelClass("workbuddyai").kind === "paid");
+  checkMC("全未定价 → unknown（traework，不得冒充付费）", T.channelModelClass("traework").kind === "unknown",
+    `实际 ${T.channelModelClass("traework").kind}`);
+  checkMC("无费率数据的渠道 → unknown", T.channelModelClass("no-such-channel").kind === "unknown");
+  // 「含」语义：mixed 同时命中 free 与 paid 两个档
+  checkMC("「含免费」档命中 free|mixed", T.modelClassMatches("free", "free") && T.modelClassMatches("mixed", "free") && !T.modelClassMatches("paid", "free"));
+  checkMC("「含付费」档命中 paid|mixed", T.modelClassMatches("paid", "paid") && T.modelClassMatches("mixed", "paid") && !T.modelClassMatches("free", "paid"));
+  checkMC("未知档两档都不命中（不知道就不筛进来）", !T.modelClassMatches("unknown", "free") && !T.modelClassMatches("unknown", "paid"));
+
+  // ② 与渠道筛选取与：先筛选某渠道再叠加「含免费」，两者都满足才可见
+  const list = () => document.getElementById("acctList").innerHTML;
+  // 账号单元可见性判据（与 applyAcctFilter 的四道过滤逐条同构，这里只关心分类这一道）：
+  // show = !naHidden && !userHidden && !classHidden && (无渠道筛选 || 命中渠道)。
+  // 宿主 DOM 是 stub（querySelectorAll 恒空），故按同一判据在真实 fixture 渠道上求值。
+  const fixtureGroups = [...new Set((T.__getAccounts ? T.__getAccounts() : []).map((a) => a.group || "workbuddy"))];
+  const groups = fixtureGroups.length ? fixtureGroups : ["oczen", "cline", "qwenwork", "workbuddyai", "traework"];
+  const visibleFor = (filter, chFilter = null) => groups.filter((g) =>
+    T.modelClassMatches(T.channelModelClass(g).kind, filter) && (!chFilter || g === chFilter));
+
+  const allGroups = visibleFor(null);
+  checkMC("初始（无分类筛选）账号全可见", allGroups.length === groups.length,
+    `groups=${groups.join(",")}`);
+
+  const freeGroups = visibleFor("free");
+  checkMC("「含免费」只留 free|mixed 渠道的账号",
+    freeGroups.every((g) => ["free", "mixed"].includes(T.channelModelClass(g).kind)),
+    `可见渠道：${freeGroups.join(",")}`);
+  checkMC("「含免费」确实留下了分类为 free 的渠道", freeGroups.some((g) => T.channelModelClass(g).kind === "free"));
+  checkMC("「含免费」排除了 paid 渠道（workbuddyai 有账号但不可见）", !freeGroups.includes("workbuddyai"));
+
+  const paidGroups = visibleFor("paid");
+  checkMC("「含付费」只留 paid|mixed 渠道的账号",
+    paidGroups.every((g) => ["paid", "mixed"].includes(T.channelModelClass(g).kind)),
+    `可见渠道：${paidGroups.join(",")}`);
+  checkMC("「含付费」留下 mixed 渠道（含付费也含免费）",
+    paidGroups.some((g) => T.channelModelClass(g).kind === "mixed"));
+
+  // 与渠道筛选取与：锁定 traework（unknown）后叠加「含免费」→ 一框空（两条件互斥）
+  checkMC("渠道筛选 ∧ 分类筛选取与：unknown 渠道叠加「含免费」后为空",
+    visibleFor("free", "traework").length === 0);
+  // 取与正向：qwenwork（mixed）叠加「含付费」仍有账号
+  checkMC("渠道筛选 ∧ 分类筛选取与：mixed 渠道叠加「含付费」仍在",
+    visibleFor("paid", "qwenwork").length === 1);
+  // 开关语义
+  T.__setAcctFilter(null);
+  T.__setModelClassFilter(null);
+  T.setModelClassFilter(null);
+  checkMC("再次点击同一档位 = 取消（filter 归 null）", T.__getModelClassFilter() === null);
+
+  // ③ 汇总条 chip 带上分类色条；列表「平台」列出现分类徽标
+  T.renderSummary();
+  checkMC("汇总条渠道 chip 带 data-mclass（分类上色来源）",
+    /data-mclass="(free|paid|mixed|unknown)"/.test(document.getElementById("creditSummary").innerHTML));
+  // 接线护栏：applyAcctFilter 必须真的消费分类筛选（否则按钮点了不生效，纯函数测不出来）。
+  checkMC("applyAcctFilter 消费 modelClassMatches（分类筛选接入可见性）",
+    /const classHidden = !modelClassMatches\(channelModelClass\(key\)\.kind, modelClassFilter\)/.test(raw)
+      && /!classHidden/.test(raw));
+  checkMC("功能按钮条有无障碍的「含免费 / 含付费」控件（index.html）",
+    /id="acctClassSeg"/.test(html) && /data-class="free"/.test(html) && /data-class="paid"/.test(html));
+  T.__setAcctFilter("qwenwork");
+  T.setAcctView("list");
+  T.renderAccounts();
+  checkMC("列表「平台」列出现分类徽标（免费+付费）", /mc-badge class-mixed/.test(list()) && /免费\+付费/.test(list()));
+  // 恢复列表视图与筛选，避免污染后续场景
+  T.__setAcctFilter(null);
+  T.setAcctView("card");
+  T.__setShowNoCredit(false);
+  T.__setModelClassFilter(null);
+
+  for (const [label, pass, extra] of needMC) {
     console.log(`  ${pass ? "✅" : "❌"} ${label}${!pass && extra ? `  ← ${extra}` : ""}`);
     if (!pass) failed++;
   }

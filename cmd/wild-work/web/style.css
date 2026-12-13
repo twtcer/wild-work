@@ -266,6 +266,20 @@ body {
 .cs-chip.cs-na .cs-n { color: var(--muted); }
 .cs-chip.cs-na.on { border-style: solid; }
 .cs-chip.cs-na.on .cs-n { color: var(--primary); }
+/* 渠道 chip 的「模型免费/付费」左侧色条（data-mclass）：只作一眼可辨的提示，
+   不影响点击/筛选语义；unknown 不着色。 */
+.cs-chip[data-mclass="free"] { border-left: 3px solid var(--success); }
+.cs-chip[data-mclass="paid"] { border-left: 3px solid var(--warning); }
+.cs-chip[data-mclass="mixed"] { border-left: 3px solid var(--accent); }
+/* 列表「平台」列里的小徽标：免费 / 付费 / 免费+付费（modelClassBadge）。 */
+.mc-badge {
+  display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 6px;
+  font-size: 10px; line-height: 16px; vertical-align: middle; white-space: nowrap;
+  border: 1px solid transparent;
+}
+.mc-badge.class-free { color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); border-color: color-mix(in srgb, var(--success) 40%, transparent); }
+.mc-badge.class-paid { color: var(--warning); background: color-mix(in srgb, var(--warning) 14%, transparent); border-color: color-mix(in srgb, var(--warning) 40%, transparent); }
+.mc-badge.class-mixed { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
 /* 账号筛选后隐藏的卡片（applyAcctFilter 控制） */
 .acct-grid .acct-card.hidden { display: none; }
 

@@ -132,6 +132,11 @@ async function loadFees() {
     const fees = await api("/api/fees");
     lastFees = fees; // 供模型查找面板取全渠道模型（纯前端，不改后端）
     renderFees(fees);
+    // 费率到达后重算「含免费/含付费」分类：汇总条色条/计数与账号可见性都要跟着更新
+    // （首次进页面时 loadFees 可能晚于 renderAccounts 完成）。
+    syncModelClassSeg();
+    renderSummary();
+    applyAcctFilter();
   } catch (e) { /* 费率接口失败不阻塞 */ }
 }
 
@@ -142,6 +147,10 @@ async function refreshFees() {
     const fees = await api("/api/fees");
     lastFees = fees;
     renderFees(fees);
+    // 刷新后同样重算免费/付费分类（倍率可能变了，徽标与筛选可见性要同步）。
+    syncModelClassSeg();
+    renderSummary();
+    applyAcctFilter();
     toast("模型列表和费率已刷新");
   } catch (e) { toast(e.message); } finally {
     $("btnRefreshFees").disabled = false;
@@ -713,6 +722,7 @@ function renderCreditDetail() {
 function render() {
   renderTopbar();
   syncAcctViewSeg();
+  syncModelClassSeg();
   renderSummary();
   renderAccounts();
   applyAcctFilter();
@@ -1036,6 +1046,77 @@ function creditsTextRow(a) {
 const CH_SUMMARY_ORDER = Object.keys(CH_LABEL)
   .sort((a, b) => (chLabel(a) < chLabel(b) ? -1 : chLabel(a) > chLabel(b) ? 1 : 0));
 
+// ---------- 按「模型是否含免费/付费」分类渠道（账号页筛选） ----------
+// 判据**只认上游定价声明**（R49 口径）：/api/fees 的 feesModelRow.free = 上游明确标注倍率为 0
+// （`Rate==0 && IsExplicit()`，见 internal/app/app.go buildFeesChannels），或模型的 id/model
+// 自带 `-free`/`:free`/`free-` 命名空间（cline-free/*、oczen *-free、OpenRouter :free）。
+// 「付费」= 有该渠道任意一个模型既非 free、又已定价（priced=true），即上游明码标价 x>0 的模型。
+// priced=false（缺倍率字段）一律**不猜**——既不算免费也不算付费（与后端「未定价」同口径）。
+// 分类是**渠道级**的：账号归属渠道，故「该渠道含免费模型」⇒ 该渠道全部账号可算「含免费」。
+//
+// 为什么用 lastFees 而不是 /api/state：定价是渠道级、与账号无关，且面板已缓存 lastFees
+// （loadFees/refreshFees 填充）；不在账号对象里塞模型清单，避免 /api/state 膨胀与持久化漂移。
+const FREE_MODEL_RE = /(^|[/:-])free([/:-]|$)/i;
+function modelIsFree(m) {
+  if (!m) return false;
+  if (m.free) return true;              // 上游明确倍率 x0.00（唯一权威来源）
+  return FREE_MODEL_RE.test(String(m.model || "")) || FREE_MODEL_RE.test(String(m.id || ""));
+}
+// modelHasPaid 该渠道是否**确有付费模型**：某个模型已定价且非免费（上游明码标价 x>0）。
+// 未定价（priced=false）的模型「不知道价格」，不据此断言付费。
+function modelHasPaid(m) {
+  return Boolean(m && m.priced) && !modelIsFree(m);
+}
+// channelModelClass 渠道归类：返回 {kind:"free"|"paid"|"mixed"|"unknown", free:n, paid:n}。
+//   free   = 有免费模型、无已定价付费模型；
+//   paid   = 无免费模型、有已定价付费模型；
+//   mixed  = 两者都有；
+//   unknown= 无 any 判定（未加载费率 / 该渠道无费率数据 / 全是未定价模型）。
+function channelModelClass(key) {
+  const res = { kind: "unknown", free: 0, paid: 0 };
+  const chs = (lastFees && lastFees.channels) || [];
+  const ch = chs.find((c) => String(c.channel) === String(key));
+  if (!ch) return res;
+  for (const m of ch.models || []) {
+    if (modelIsFree(m)) res.free++;
+    else if (modelHasPaid(m)) res.paid++;
+  }
+  res.kind = res.free > 0 && res.paid > 0 ? "mixed"
+    : res.free > 0 ? "free"
+    : res.paid > 0 ? "paid"
+    : "unknown";
+  return res;
+}
+// modelClassMeta 分类的展示元数据（文案 / 徽标类名 / 是否命中某筛选档）。
+// filter 档位："free" 命中 free|mixed；"paid" 命中 paid|mixed（「含」语义，用户口径）。
+const MODEL_CLASS_META = {
+  free: { label: "免费", cls: "class-free", tip: "该渠道模型均为免费（上游倍率 x0.00 或免费命名空间）" },
+  paid: { label: "付费", cls: "class-paid", tip: "该渠道只有付费模型（上游明码标价 x>0）" },
+  mixed: { label: "免费+付费", cls: "class-mixed", tip: "该渠道同时含免费与付费模型" },
+  unknown: { label: "", cls: "", tip: "费率数据未加载，或该渠道模型未标注价格，无法判定" },
+};
+function modelClassLabel(key) {
+  const c = channelModelClass(key);
+  const meta = MODEL_CLASS_META[c.kind];
+  if (!meta || !meta.label) return "";
+  const detail = c.kind === "mixed" ? `（免费 ${c.free} · 付费 ${c.paid}）` : "";
+  return { text: meta.label, cls: meta.cls, tip: meta.tip + detail };
+}
+// modelClassBadge 列表「平台」列格里的小徽标（免费 / 付费 / 免费+付费）：只在能判定时出现，
+// 判定不了（未加载费率 / 未标价）时返回空串，不占位、不冒充。点它等价于点该档筛选 chip。
+function modelClassBadge(key) {
+  const l = modelClassLabel(key);
+  if (!l) return "";
+  return `<span class="mc-badge ${l.cls}" title="${esc(l.tip)}">${esc(l.text)}</span>`;
+}
+// modelClassMatches 渠道是否命中某筛选档（null=全部）。
+function modelClassMatches(kind, filter) {
+  if (!filter) return true;
+  if (filter === "free") return kind === "free" || kind === "mixed";
+  if (filter === "paid") return kind === "paid" || kind === "mixed";
+  return true;
+}
+
 // channelSummaries 按渠道聚合账号 + 生成该渠道的摘要文案分支的**唯一**共享来源。
 // 汇总条 chip 是渠道小计的唯一住所（列表模式已无分组行，R157 修订）；
 // 表格不会再算第二份 —— 「渠道级数字只有一处」在结构上不可能漂移。
@@ -1127,7 +1208,8 @@ function renderSummary() {
     if (!c.na && !c.isToken && c.allStale) staleChs++;
     const body = c.body;
     const on = acctFilter === k ? " on" : "";
-    html += `<span class="cs-chip clickable${on}" data-wg="${esc(k)}" role="button" tabindex="0"`
+    const mkind = channelModelClass(k).kind; // free/paid/mixed/unknown：供 CSS 上色与筛选计数
+    html += `<span class="cs-chip clickable${on}" data-wg="${esc(k)}" data-mclass="${mkind}" role="button" tabindex="0"`
       + ` title="点击筛选该渠道账号，再次点击取消">${chBadge(k)}`
       + `<span class="cs-n">${c.n}号</span>${body}</span>`;
   }
@@ -1165,6 +1247,38 @@ function renderSummary() {
 // acctFilter 账号筛选状态：null = 全部；否则为渠道 key（provider.Kind）。
 // 汇总条 chip 与账号卡片同源于 state.accounts，点某个渠道 chip 即筛选其账号卡片。
 let acctFilter = null;
+
+// modelClassFilter 按「模型免费/付费」的二级筛选：null=全部 | "free"（含免费）| "paid"（含付费）。
+// 与 acctFilter（渠道筛选）**取与**：可「某渠道 ∧ 含免费模型」。判据见 channelModelClass，
+// 只认 /api/fees 的上游定价声明（R49）。偏好持久化到 localStorage（与 acct-view 同款静默读写）。
+const MODEL_CLASS_KEY = "acct-model-class";
+let modelClassFilter = null;
+try {
+  const v = localStorage.getItem(MODEL_CLASS_KEY);
+  if (v === "free" || v === "paid") modelClassFilter = v;
+} catch (e) { /* 存储不可用时保持默认全部 */ }
+function persistModelClassFilter() {
+  try {
+    if (modelClassFilter) localStorage.setItem(MODEL_CLASS_KEY, modelClassFilter);
+    else localStorage.removeItem(MODEL_CLASS_KEY);
+  } catch (e) { /* 忽略 */ }
+}
+// setModelClassFilter 设置「免费/付费」筛选：同档位再点 = 取消；落盘 + 重渲染（汇总条徽标 + 账号可见性）。
+function setModelClassFilter(f) {
+  modelClassFilter = (modelClassFilter === f) ? null : (f === "free" || f === "paid" ? f : null);
+  persistModelClassFilter();
+  syncModelClassSeg();
+  renderSummary();
+  applyAcctFilter();
+}
+// syncModelClassSeg 同步功能按钮条上的「免费/付费」高亮（唯一真相 = modelClassFilter）。
+function syncModelClassSeg() {
+  const seg = $("acctClassSeg");
+  if (!seg) return;
+  seg.querySelectorAll(".seg-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.class === modelClassFilter);
+  });
+}
 
 // acctView 账号页视图模式："card"（默认，两列卡片网格）| "list"（按渠道分组的单表）。
 // 偏好只存本地（localStorage，与 usageDays / showNoCredit 同款「直读写 + 失败静默」），
@@ -1348,11 +1462,13 @@ function applyAcctFilter() {
   grid.querySelectorAll(ACCT_UNIT_SEL).forEach((card) => {
     // 变量名沿用 card：列表行与卡片是同一个「账号单元」，两种视图共用这条判据。
     const key = card.dataset.group || "";
-    // 三道独立过滤，取「与」：① 渠道 chip 筛选；② 收起「不适用」账号；③ 用户手动隐藏渠道。
+    // 四道独立过滤，取「与」：① 渠道 chip 筛选；② 「不适用」收起；③ 用户手动隐藏渠道；
+    // ④ 按模型免费/付费分类（modelClassFilter，只认 /api/fees 的上游定价声明）。
     // 必须同时判——筛选到某渠道时也不该把它被收起的「不适用」账号漏出来。
     const naHidden = !showNoCredit && card.dataset.na === "1";
     const userHidden = isChannelHidden(key);
-    const show = !naHidden && !userHidden && (!acctFilter || key === acctFilter);
+    const classHidden = !modelClassMatches(channelModelClass(key).kind, modelClassFilter);
+    const show = !naHidden && !userHidden && !classHidden && (!acctFilter || key === acctFilter);
     card.classList.toggle("hidden", !show);
     if (show) shown++;
   });
@@ -1631,7 +1747,7 @@ function acctRowHtml(a) {
     + (p.naHidden ? " hidden" : "");
   return `
       <tr class="${cls}" data-group="${esc(a.group || "workbuddy")}" data-na="${isVirtualAcct(a) ? 1 : 0}">
-        <td class="cell-platform">${chBadge(a.group)}</td>
+        <td class="cell-platform">${chBadge(a.group)}${modelClassBadge(a.group)}</td>
         <td class="cell-acct">${p.nameHtml}<div class="cell-uid">UID: ${esc(shortUid(a.uid))}</div></td>
         <td class="num cell-credits acct-credits${p.noCredits ? "" : " clickable"}" data-uid="${a.uid}"${p.noCredits ? "" : ` onclick="showCreditDetail(event,'${a.uid}')" title="点击查看积分明细（含分页）" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showCreditDetail(event,'${a.uid}')}"`}>${creditsTextRow(a)}</td>
         <td class="cell-tags">${p.tags}</td>
@@ -5736,7 +5852,13 @@ function bindMainTabs() {
     const b = e.target.closest("[data-view]");
     if (b) setAcctView(b.dataset.view);
   });
+  // 功能按钮条的「含免费 / 含付费」筛选：同档位再点 = 取消；变化时重渲染（徽标 + 可见性）。
+  $("acctClassSeg").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-class]");
+    if (b) setModelClassFilter(b.dataset.class);
+  });
   syncAcctViewSeg();
+  syncModelClassSeg();
 }
 
 // 面板 tab / 范围切换事件（bind 末尾调用）
