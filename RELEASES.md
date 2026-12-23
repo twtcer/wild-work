@@ -4516,3 +4516,74 @@ ledger/stats 文件，而 `App.Close()` 原先不等它收尾 —— Windows 上
 - 真机（Docker 实例 + 无头浏览器）：「含付费」后添加面板只剩 TraeWork / WorkBuddyAI /
   WorkBuddyCN / 千问办公 / 小浣熊，与下方账号列表逐条一致；分类条独占一行实测 180–218px。
 - **上游请求纪律（§0.1）**：纯前端改动与文档更新，未新增任何真实上游请求。
+
+---
+
+# wild-work v2.15.4（合入上游 v2.15.3 + v2.15.4，决议 R183 / R184）
+
+## 新增
+
+- **新增 OpenAI Whisper 兼容语音转写端点 `POST /v1/audio/transcriptions`**（合入 PR #248，作者 C3H3-AI）。
+  新增可选能力接口 `provider.AudioTranscriber`（与 `ImageGenerator` 同构）；上游走 WorkBuddy 的
+  `{billingBase}/agenttool/v1/asr`（multipart 字段 `audio`，Bearer + 账号头族、**不发会话头**），
+  用已有 WorkBuddy 账号 token 直接调用、**不消耗积分**。入站兼容 Whisper 字段 `file`/`audio`，
+  `model` 前缀决定渠道（省略默认 `workbuddy/workbuddy-asr`），`response_format=text` 返回纯文本，
+  25MB 上限；未实现该能力的渠道明确回 400 `invalid_model`（不静默出错）。
+
+## 修复（PR #248 评审补修）
+
+- **账号惩罚缺失**：原实现转写失败只换号不罚号（登录态失效/限流的坏号永远留在池里被反复挑中）。
+  补 `penalizeAudio`（与生图 `penalizeImage` 逐项同构）：`ErrSessionDead` → `MarkSessionDead`、
+  `ErrSoftRate` → 模型级冷却（走 `softRateCooldown` 解析重置点）、`ErrHardCredit` → 硬冷却、
+  `ErrWafBlock/ErrAccountFault` → 软冷却、请求级类别不罚号但仍轮转、传输层错误**不罚号不换号**（R109 口径）。
+- **multipart part 头注入**：原实现手写 `Content-Disposition` 直接拼客户端传来的 `filename`
+  （含 CR/LF 可注入额外 part 头）。补 `escapeQuotedParam`（丢弃 CR/LF 与控制字符 + 转义 `\` 与 `"`）
+  与 `sanitizeHeaderValue`（清 `contentType` 的 CR/LF）。
+
+## 已知限制
+
+- 客户端传的 `language` / `prompt` 被忽略（Whisper 兼容性缺口）。
+- 当前仅 WorkBuddy（国内版）实现 ASR，`workbuddyai`（国际版）未实现。
+- `r.ParseMultipartForm(32<<20)` 未走 `MaxBytesReader`（与既有 images 路径同款模式）。
+
+## 决策记账（R183）
+
+- 新增决议项 R183（语音转写端点 + 评审补修），`AGENTS.md` 索引/范围标记、`docs/接口参考.md`、
+  `README.md` 同步。
+
+## 验证
+
+- `go build ./...`、`go vet ./...` 全绿；`go test ./...` 全通过（Windows 下 `TestCreditAutoRefreshSurvivesFailure`
+  偶发 TempDir 清理竞态，单独重跑与 `./internal/app` 整包重跑均通过，属既有 flake）。
+- 回归：`internal/upstream/asr_test.go` 6 例 + `internal/server/handler_audio_test.go` 10 例；
+  变异验证 2 处（去掉 `penalizeAudio` 调用 / 去掉头转义）均实测变红。
+- **上游请求纪律（§0.1）**：本轮合入未新增任何真实上游请求（端到端验证为 PR 作者的既有记录）。
+
+
+
+## 追加：/v1/models 语音转写模型（上游 v2.15.4，R184）
+
+- **`/v1/models` 追加语音转写模型 `workbuddy/workbuddy-asr`**（合入 PR #250，作者 C3H3-AI）。
+  对「已接入账号 且 上游实现了 `provider.AudioTranscriber`」的渠道（当前仅 workbuddy）
+  在模型清单末尾补一条 `workbuddy/workbuddy-asr`，带 `capabilities:["audio_transcription"]` 标记；
+  出现条件与其它模型同口径（无账号不出现），不受目录缓存与模型过滤影响；不声明未声明的上下文/输出能力（R49）。
+
+## 评审补修
+
+- `handler_audio.go` 省略 `model` 时的默认值改为复用 `defaultASRModelID` 常量（与 `/v1/models` 条目同源，避免两处字面量漂移）。
+- `AGENTS.md` / `docs/决议项.md` 的 R184 回归用例数由 4 修正为 5（补登「模型过滤不摘掉 ASR 条目」）。
+
+## 已知限制
+
+- `capabilities` 仅作为 ASR 条目的用途标记（非 OpenAI 官方字段，其它模型条目统一用 `architecture`）。
+- 模型 ID 沿用 `workbuddy-asr`，目前仅 workbuddy 实现语音转写。
+
+## 决策记账（R184）
+
+- 新增决议项 R184（`/v1/models` 追加语音转写模型），文档同步。
+
+## 验证
+
+- `go build ./...`、`go vet ./...`、`go test ./...` 全通过；`node scripts/ui-static-check.mjs` 通过。
+- 回归：`internal/server/handler_models_audio_test.go` 5 例。
+- **上游请求纪律（§0.1）**：本轮未新增任何真实上游请求。
