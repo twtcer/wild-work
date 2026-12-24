@@ -4587,3 +4587,19 @@ ledger/stats 文件，而 `App.Close()` 原先不等它收尾 —— Windows 上
 - `go build ./...`、`go vet ./...`、`go test ./...` 全通过；`node scripts/ui-static-check.mjs` 通过。
 - 回归：`internal/server/handler_models_audio_test.go` 5 例。
 - **上游请求纪律（§0.1）**：本轮未新增任何真实上游请求。
+
+---
+
+## 追加：合并上游 master（a7e9375 → 74bf4a3，2026-12-24）
+
+- 上游仅新增 2 个提交，净改动为零：
+  - `540c48c` `ci: pin macOS Intel build to macos-15-intel runner`（`.github/workflows/build.yml`）
+  - `74bf4a3` `Revert "ci: pin macOS Intel build to macos-15-intel runner"`
+- 合并提交 `d8eb2ce`（无冲突，`ort` 策略）；合并前后工作树 SHA 完全一致（`f5b1463`），
+  无源码/文档/配置变化，无需改决议项、无需重跑测试。
+- 无新决议、无新版本 tag（上游最新仍为 `v2.15.4`）。
+- **镜像重发**：从当前源码重建 Docker 镜像（`GOPROXY=https://goproxy.cn,direct`，
+  `--provenance=false --sbom=false`），multi-arch（`linux/amd64` + `linux/arm64`）推送
+  `registry.cn-guangzhou.aliyuncs.com/landwind/wild-work:latest`
+  （manifest list digest `sha256:32450d6e...`），本地容器已重启并 healthy，
+  确认 `/v1/models` 含 `workbuddy/workbuddy-asr`（R184）。
